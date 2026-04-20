@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="zh" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.5, user-scalable=yes">
+    <title>🏆 荣誉档案馆 · 终极优化版</title>
+    <script>
+        (function() {
+            const saved = localStorage.getItem('theme');
+            const prefers = window.matchMedia('(prefers-color-scheme: dark)').matches;
+            if (saved === 'dark') document.documentElement.classList.add('dark');
+            else if (saved === 'light') document.documentElement.classList.remove('dark');
+            else if (prefers) document.documentElement.classList.add('dark');
+        })();
+    </script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>tailwind.config = { darkMode: 'class' };</script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <style>
+        body { background: linear-gradient(145deg, #fafbfc 0%, #f0f4f8 100%); transition: background 0.3s; }
+        .dark body { background: linear-gradient(145deg, #0f172a 0%, #0b111e 100%); }
+        .card { box-shadow: 0 2px 6px rgba(0,0,0,0.02), 0 6px 12px -6px rgba(0,0,0,0.04), 0 0 0 1px rgba(0,0,0,0.01); border-radius: 16px; border: 1px solid rgba(226,232,240,0.4); transition: box-shadow 0.25s, transform 0.2s; }
+        .dark .card { box-shadow: 0 4px 10px rgba(0,0,0,0.2), 0 0 0 1px rgba(51,65,85,0.3); border-color: #334155; }
+        .card:hover { box-shadow: 0 12px 24px -10px rgba(0,0,0,0.08), 0 4px 12px rgba(0,0,0,0.03), 0 0 0 1px rgba(79,70,229,0.1); transform: translateY(-3px); }
+        .btn, .input, select { border-radius: 8px; }
+        .stat-card { border-radius: 20px; }
+        .animate-in { opacity: 0; animation: slideUpFade 0.4s cubic-bezier(0.2,0,0,1) forwards; }
+        @keyframes slideUpFade { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .modal-enter { animation: modalIn 0.25s ease; }
+        @keyframes modalIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+        .btn { transition: all 0.15s; }
+        .btn:hover { transform: translateY(-2px); }
+        .btn:active { transform: scale(0.97); }
+        .input, select { background: #ffffff; border: 1px solid #e2e8f0; }
+        .dark .input, .dark select { background: #1e293b; border-color: #334155; color: #f1f5f9; }
+        .input:focus, select:focus { border-color: #4f46e5; box-shadow: 0 0 0 3px rgba(79,70,229,0.12); outline: none; }
+        .batch-bar { background: white; border-radius: 40px; border: 1px solid #e2e8f0; box-shadow: 0 8px 20px rgba(0,0,0,0.06); }
+        .dark .batch-bar { background: #1e293b; border-color: #334155; }
+    </style>
+</head>
+<body class="font-sans antialiased text-[#1e293b] dark:text-[#f1f5f9]">
+
+<!-- 启动弹窗 -->
+<div id="welcomeModal" class="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center z-[60] p-4">
+    <div class="bg-white dark:bg-[#1e293b] rounded-2xl w-full max-w-md p-6 modal-enter shadow-xl">
+        <h3 class="text-xl font-bold mb-3 flex items-center gap-2"><i class="fas fa-trophy text-[#4f46e5]"></i>使用温馨提示</h3>
+        <div class="text-sm space-y-2 text-[#334155] dark:text-[#cbd5e1]">
+            <p>① 纯本地管理，数据不上传。</p>
+            <p>② 图片单张≤10MB，每条最多5张。</p>
+            <p>③ 双模式导出：Excel或ZIP(含图片)。</p>
+            <p>④ 导入直接进入编辑框自动填充。</p>
+            <p>⑤ 编辑/删除实时同步，搜索框支持回车。</p>
+        </div>
+        <div class="mt-5 flex justify-end">
+            <button id="closeWelcomeBtn" class="bg-[#4f46e5] text-white px-6 py-2.5 rounded-xl btn">开始使用</button>
+        </div>
+    </div>
+</div>
+
+<!-- Toast -->
+<div id="toastContainer" class="fixed top-5 right-5 z-[9999] flex flex-col gap-2 pointer-events-none"></div>
+<div id="undoToast" class="fixed top-5 left-1/2 -translate-x-1/2 z-[10000] bg-[#1e293b] dark:bg-[#0f172a] text-white rounded-full px-5 py-3 shadow-lg hidden items-center gap-4">
+    <span id="undoMessage"></span>
+    <button id="undoBtn" class="text-[#4f46e5] font-medium">撤销</button>
+    <button onclick="window.hideUndoToast()" class="text-gray-400"><i class="fas fa-times"></i></button>
+</div>
+
+<!-- 编辑记录模态框 -->
+<div id="recordModal" class="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center z-40 hidden p-4" onclick="if(event.target===this) window.closeRecordModal()">
+    <div class="bg-white dark:bg-[#1e293b] rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-xl p-6 modal-enter" onclick="event.stopPropagation()">
+        <div class="flex justify-between mb-6"><h3 class="text-xl font-bold" id="modalTitle">添加获奖记录</h3><button onclick="window.closeRecordModal()"><i class="fas fa-times"></i></button></div>
+        <form id="recordForm" onsubmit="return false;">
+            <input type="hidden" id="editId">
+            <div class="grid grid-cols-2 gap-5">
+                <div><label class="block text-sm mb-1.5">获奖日期</label><div class="flex gap-2"><select id="awardYear" class="input flex-1 px-2 py-3"></select><select id="awardMonth" class="input flex-1 px-2 py-3"></select></div></div>
+                <div><label class="block text-sm mb-1.5">奖项名称</label><input type="text" id="awardTitle" placeholder="例如：全国数学竞赛一等奖" class="input w-full px-4 py-3"></div>
+            </div>
+            <div class="grid grid-cols-2 gap-5 mt-5">
+                <div><label>奖项分类 <span class="text-[#ef4444]">*</span></label><select id="awardCategory" class="input w-full px-4 py-3" required></select></div>
+                <div><label>颁发机构 <span class="text-[#ef4444]">*</span></label><input type="text" id="institution" class="input w-full px-4 py-3" required></div>
+            </div>
+            <div class="grid grid-cols-2 gap-5 mt-5">
+                <div><label>奖项级别</label><select id="awardLevel" class="input w-full px-4 py-3"><option value="学院级">学院级</option><option value="校级">校级</option><option value="省部级(市级)">省部级(市级)</option><option value="国家级">国家级</option></select></div>
+                <div><label>备注</label><input type="text" id="remarks" class="input w-full px-4 py-3"></div>
+            </div>
+            <div class="mt-5"><label class="block text-sm mb-1.5">📝 获奖描述 (自动生成)</label><input type="text" id="exportRemark" placeholder="自动生成" class="input w-full px-4 py-3 bg-[#f8fafc] dark:bg-[#0f172a]" readonly></div>
+            <div class="mt-6">
+                <label class="block text-sm font-medium mb-2">📸 奖状图片 (最多5张，≤10MB)</label>
+                <div class="flex gap-3"><label class="cursor-pointer bg-[#f1f5f9] dark:bg-[#334155] px-5 py-3 rounded-xl btn"><i class="fas fa-cloud-upload-alt mr-2"></i>选择图片<input type="file" id="imageUpload" accept="image/*" multiple class="hidden" onchange="window.handleMultipleImagePreview(this)"></label><button type="button" onclick="window.clearAllImages()" class="text-red-500">清空</button></div>
+                <div id="imagePreviewGrid" class="grid grid-cols-5 gap-2 mt-3"></div>
+                <p class="text-xs mt-2">已选择 <span id="imageCount">0</span>/5 张</p>
+            </div>
+            <div class="flex justify-end gap-4 mt-8 pt-5 border-t border-[#e2e8f0] dark:border-[#334155]"><button type="button" onclick="window.closeRecordModal()" class="px-6 py-3 border rounded-xl">取消</button><button type="submit" class="bg-[#4f46e5] text-white px-7 py-3 rounded-xl btn">保存</button></div>
+        </form>
+    </div>
+</div>
+
+<!-- 分类管理模态框 -->
+<div id="categoryModal" class="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center z-40 hidden p-4">
+    <div class="bg-white dark:bg-[#1e293b] rounded-2xl w-full max-w-lg p-6"><h3 class="text-lg font-bold mb-4">管理分类</h3><div class="flex gap-2 mb-4"><input id="newCategoryInput" placeholder="新分类" class="input flex-1 px-4 py-2"><button id="addCategoryBtn" class="bg-[#4f46e5] text-white px-4 py-2 rounded-xl btn">添加</button></div><ul id="categoryList" class="space-y-2 mb-4"></ul><button id="resetCategoriesBtn" class="text-sm">恢复默认</button><div class="mt-4 text-right"><button onclick="window.closeCategoryModal()" class="px-5 py-2 bg-[#f1f5f9] dark:bg-[#334155] rounded-xl btn">完成</button></div></div>
+</div>
+
+<!-- API配置模态框 -->
+<div id="apiConfigModal" class="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center z-40 hidden p-4">
+    <div class="bg-white dark:bg-[#1e293b] rounded-2xl w-full max-w-lg p-6">
+        <div class="flex justify-between mb-6">
+            <h3 class="text-xl font-bold flex items-center gap-2"><i class="fas fa-cog text-[#6366f1]"></i> API配置</h3>
+            <button onclick="window.closeApiConfigModal()"><i class="fas fa-times"></i></button>
+        </div>
+        <div class="space-y-4">
+            <div>
+                <label class="block text-sm mb-1.5">API服务提供商</label>
+                <select id="apiProvider" class="input w-full px-4 py-3">
+                    <option value="custom">自定义API</option>
+                    <option value="openai">OpenAI (GPT系列)</option>
+                    <option value="anthropic">Anthropic (Claude)</option>
+                    <option value="google">Google Gemini</option>
+                    <option value="baidu">百度文心一言</option>
+                    <option value="ali">阿里通义千问</option>
+                    <option value="tencent">腾讯混元大模型</option>
+                    <option value="deepseek">深度求索 DeepSeek</option>
+                    <option value="kimi">智谱 AI Kimi</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-sm mb-1.5">API基础地址</label>
+                <input type="text" id="apiBaseUrl" placeholder="例如：https://api.example.com" class="input w-full px-4 py-3">
+            </div>
+            <div>
+                <label class="block text-sm mb-1.5">API密钥</label>
+                <input type="password" id="apiKey" placeholder="请输入API密钥" class="input w-full px-4 py-3">
+            </div>
+            <div>
+                <label class="block text-sm mb-1.5">同步频率</label>
+                <select id="syncInterval" class="input w-full px-4 py-3">
+                    <option value="manual">手动同步</option>
+                    <option value="5">5分钟</option>
+                    <option value="15">15分钟</option>
+                    <option value="30">30分钟</option>
+                    <option value="60">1小时</option>
+                </select>
+            </div>
+        </div>
+        <div class="flex justify-end gap-4 mt-8 pt-5 border-t border-[#e2e8f0] dark:border-[#334155]">
+            <button type="button" onclick="window.closeApiConfigModal()" class="px-6 py-3 border rounded-xl">取消</button>
+            <button type="button" onclick="window.saveApiConfig()" class="bg-[#6366f1] text-white px-7 py-3 rounded-xl btn">保存配置</button>
+        </div>
+    </div>
+</div>
+
+<!-- 批量导入模态框 -->
+<div id="batchImportModal" class="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center z-40 hidden p-4">
+    <div class="bg-white dark:bg-[#1e293b] rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-xl p-6">
+        <div class="flex justify-between mb-6">
+            <h3 class="text-xl font-bold flex items-center gap-2"><i class="fas fa-file-import text-[#10b981]"></i> 批量导入</h3>
+            <button onclick="window.closeBatchImportModal()"><i class="fas fa-times"></i></button>
+        </div>
+        <div class="space-y-6">
+            <!-- 文件上传区域 -->
+            <div class="border-2 border-dashed border-[#e2e8f0] dark:border-[#334155] rounded-xl p-8 text-center">
+                <i class="fas fa-cloud-upload-alt text-4xl text-[#94a3b8] mb-4"></i>
+                <h4 class="text-lg font-medium mb-2">上传文件</h4>
+                <p class="text-sm text-[#64748b] dark:text-[#94a3b8] mb-4">支持 CSV、Excel、JSON 格式，最大 10MB</p>
+                <label class="cursor-pointer bg-[#10b981] text-white px-6 py-3 rounded-xl btn inline-flex items-center gap-2">
+                    <i class="fas fa-file-upload"></i> 选择文件
+                    <input type="file" id="batchImportFile" accept=".csv,.xlsx,.xls,.json" class="hidden" onchange="window.handleBatchImportFile(this)">
+                </label>
+                <p id="selectedFileName" class="mt-3 text-sm text-[#64748b]"></p>
+            </div>
+            
+            <!-- 导入选项 -->
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm mb-1.5">导入模式</label>
+                    <select id="importMode" class="input w-full px-4 py-3">
+                        <option value="append">追加到现有记录</option>
+                        <option value="replace">替换现有记录</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm mb-1.5">字段映射</label>
+                    <p class="text-sm text-[#64748b] dark:text-[#94a3b8] mb-2">系统会自动检测字段映射，您也可以手动调整</p>
+                    <div id="fieldMappingContainer" class="space-y-2">
+                        <!-- 字段映射将动态生成 -->
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 进度条 -->
+            <div id="importProgressContainer" class="hidden">
+                <div class="flex justify-between mb-1">
+                    <span class="text-sm">导入进度</span>
+                    <span id="importProgressText" class="text-sm">0%</span>
+                </div>
+                <div class="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2.5">
+                    <div id="importProgressBar" class="bg-[#10b981] h-2.5 rounded-full" style="width: 0%"></div>
+                </div>
+            </div>
+            
+            <!-- 导入结果 -->
+            <div id="importResultContainer" class="hidden">
+                <h4 class="font-medium mb-3">导入结果</h4>
+                <div class="grid grid-cols-3 gap-3 mb-4">
+                    <div class="bg-green-50 dark:bg-green-900/20 p-3 rounded-xl">
+                        <p class="text-sm text-green-600 dark:text-green-400">成功</p>
+                        <p class="text-xl font-bold" id="importSuccessCount">0</p>
+                    </div>
+                    <div class="bg-yellow-50 dark:bg-yellow-900/20 p-3 rounded-xl">
+                        <p class="text-sm text-yellow-600 dark:text-yellow-400">跳过</p>
+                        <p class="text-xl font-bold" id="importSkippedCount">0</p>
+                    </div>
+                    <div class="bg-red-50 dark:bg-red-900/20 p-3 rounded-xl">
+                        <p class="text-sm text-red-600 dark:text-red-400">错误</p>
+                        <p class="text-xl font-bold" id="importErrorCount">0</p>
+                    </div>
+                </div>
+                <div id="importErrorList" class="text-sm text-[#64748b] dark:text-[#94a3b8] max-h-40 overflow-y-auto"></div>
+            </div>
+        </div>
+        <div class="flex justify-end gap-4 mt-8 pt-5 border-t border-[#e2e8f0] dark:border-[#334155]">
+            <button type="button" onclick="window.closeBatchImportModal()" class="px-6 py-3 border rounded-xl">取消</button>
+            <button type="button" id="startImportBtn" class="bg-[#10b981] text-white px-7 py-3 rounded-xl btn" disabled>开始导入</button>
+        </div>
+    </div>
+</div>
+
+<!-- 批量操作栏 -->
+<div id="batchBar" class="batch-bar hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-20 flex items-center gap-4 px-6 py-3">
+    <span class="text-sm"><span id="selectedCount">0</span> 项已选择</span>
+    <button id="batchDeleteBtn" class="text-[#ef4444] hover:bg-red-50 dark:hover:bg-red-900/20 px-3 py-1.5 rounded-full"><i class="far fa-trash-alt mr-1"></i>批量删除</button>
+    <select id="batchCategorySelect" class="border rounded-full px-3 py-1.5 text-sm bg-transparent"><option value="">批量修改分类</option></select>
+    <select id="batchLevelSelect" class="border rounded-full px-3 py-1.5 text-sm bg-transparent"><option value="">批量修改级别</option><option>学院级</option><option>校级</option><option>省部级(市级)</option><option>国家级</option></select>
+    <button onclick="window.clearSelection()" class="text-[#64748b]"><i class="fas fa-times"></i></button>
+</div>
+
+<!-- 主界面 -->
+<div class="max-w-7xl mx-auto px-5 py-8">
+    <div class="flex justify-end items-center mb-3 animate-in delay-1"><div class="flex items-center gap-3"><button id="apiConfigBtn" class="px-4 py-2 bg-[#6366f1] text-white rounded-full btn flex items-center gap-2"><i class="fas fa-cog"></i> API配置</button><button id="themeToggle" class="p-2 rounded-full bg-[#f1f5f9] dark:bg-[#334155] btn"><i id="themeIconLight" class="fas fa-sun"></i><i id="themeIconDark" class="fas fa-moon hidden"></i></button></div></div>
+    <div class="text-center mb-6 animate-in delay-1"><i class="fas fa-trophy text-[#4f46e5] text-4xl mr-2"></i><h1 class="text-4xl font-bold inline">个人获奖记录管理系统</h1><p class="text-[#64748b] dark:text-[#cbd5e1]">纯本地 · 实时同步 · 回车搜索 · 年月图表</p></div>
+    <div class="grid grid-cols-4 gap-5 mb-6 animate-in delay-2">
+        <div class="card stat-card bg-white dark:bg-[#1e293b] p-6 flex justify-between"><div><p class="text-[#64748b] text-sm">总获奖数</p><p class="text-4xl font-bold" id="statTotal">0</p></div><div class="bg-[#e0e7ff] dark:bg-[#312e81] p-3 rounded-xl"><i class="fas fa-medal text-[#4f46e5]"></i></div></div>
+        <div class="card stat-card bg-white dark:bg-[#1e293b] p-6 flex justify-between"><div><p class="text-[#64748b] text-sm">本年度</p><p class="text-4xl font-bold" id="statYear">0</p></div><div class="bg-[#d1fae5] dark:bg-[#065f46] p-3 rounded-xl"><i class="fas fa-calendar-alt text-[#10b981]"></i></div></div>
+        <div class="card stat-card bg-white dark:bg-[#1e293b] p-6 flex justify-between"><div><p class="text-[#64748b] text-sm">最高级别</p><p class="text-2xl font-bold" id="statTopLevel">-</p></div><div class="bg-[#ede9fe] dark:bg-[#4c1d95] p-3 rounded-xl"><i class="fas fa-crown text-[#8b5cf6]"></i></div></div>
+        <div class="card stat-card bg-white dark:bg-[#1e293b] p-6 flex justify-between"><div><p class="text-[#64748b] text-sm">图片数量</p><p class="text-4xl font-bold" id="statImages">0</p></div><div class="bg-[#fef3c7] dark:bg-[#92400e] p-3 rounded-xl"><i class="fas fa-image text-[#f59e0b]"></i></div></div>
+    </div>
+    <div class="card bg-white dark:bg-[#1e293b] p-5 mb-6 animate-in delay-3">
+        <div class="flex items-center gap-4 mb-2"><i class="fas fa-chart-pie text-[#4f46e5]"></i><span class="font-medium">级别分布 & 月度趋势</span></div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6"><div><canvas id="levelChart" width="300" height="200" class="w-full h-auto"></canvas></div><div><canvas id="trendChart" width="300" height="200" class="w-full h-auto"></canvas></div></div>
+    </div>
+    <div class="card bg-white dark:bg-[#1e293b] p-5 mb-6 animate-in delay-3">
+        <div class="flex flex-wrap items-center gap-3">
+            <div class="flex items-center gap-2"><input type="checkbox" id="selectAllCheckbox" class="accent-[#4f46e5] w-5 h-5"><label for="selectAllCheckbox" class="text-sm">全选</label></div>
+            <div class="flex-grow relative"><i class="fas fa-search absolute left-4 top-3.5 text-[#94a3b8]"></i><input id="searchInput" placeholder='🔍 搜索 (回车)' class="input w-full pl-11 pr-4 py-3"></div>
+            <select id="filterCategory" class="input px-4 py-3"></select>
+            <select id="filterLevel" class="input px-4 py-3"><option value="">全部级别</option><option>学院级</option><option>校级</option><option>省部级(市级)</option><option>国家级</option></select>
+            <button id="sortOrderBtn" class="bg-[#f1f5f9] dark:bg-[#334155] px-5 py-3 rounded-xl btn"><i class="fas fa-arrow-down-wide-short mr-2"></i>时间倒序</button>
+            <button id="manageCategoryBtn" class="bg-[#ede9fe] dark:bg-[#4c1d95] text-[#8b5cf6] px-5 py-3 rounded-xl btn"><i class="fas fa-tags mr-2"></i>分类</button>
+            <button id="addRecordBtn" class="bg-[#4f46e5] text-white px-6 py-3 rounded-xl btn"><i class="fas fa-plus mr-2"></i>添加</button>
+            <button id="downloadTemplateBtn" class="bg-[#8b5cf6] text-white px-5 py-3 rounded-xl btn"><i class="fas fa-download mr-2"></i>模板</button>
+
+            <button id="batchImportBtn" class="bg-[#10b981] text-white px-5 py-3 rounded-xl btn"><i class="fas fa-file-import mr-2"></i>批量导入</button>
+            <button id="exportExcelBtn" class="bg-[#10b981] text-white px-6 py-3 rounded-xl btn"><i class="fas fa-file-excel mr-2"></i>Excel</button>
+            <button id="exportZipBtn" class="bg-[#f59e0b] text-white px-6 py-3 rounded-xl btn"><i class="fas fa-file-archive mr-2"></i>ZIP</button>
+        </div>
+        <div class="mt-3 text-right"><button id="clearFiltersBtn" class="text-xs text-[#4f46e5]">重置筛选</button></div>
+    </div>
+    <div id="recordsContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-in delay-4"></div>
+    <div id="emptyStateContainer" class="text-center py-20"></div>
+
+</div>
+
+<script>
+(function(){
+    "use strict";
+    // ---------- 全局状态 ----------
+    let records = [], filteredRecords = [], sortAsc = false, categories = [], currentImages = [];
+    let levelChartInstance = null, trendChartInstance = null, selectedIds = new Set(), pendingDelete = null, undoTimeout = null;
+    const DEFAULT_CATEGORIES = ['技能竞赛','学业成绩','学生工作','文体活动','志愿服务','其他'];
+    const levelRank = { '学院级':1, '校级':2, '省部级(市级)':3, '国家级':4 };
+    const INSTITUTION_LEVEL_MAP = { '重庆市教育委员会': '省部级(市级)' };
+    
+    const dom = {
+        container: document.getElementById('recordsContainer'),
+        empty: document.getElementById('emptyStateContainer'),
+        batchBar: document.getElementById('batchBar'),
+        selectAllChk: document.getElementById('selectAllCheckbox'),
+        hiddenFile: document.getElementById('hiddenFileInput'),
+        awardYear: document.getElementById('awardYear'),
+        awardMonth: document.getElementById('awardMonth'),
+        institution: document.getElementById('institution'),
+        awardLevel: document.getElementById('awardLevel'),
+        modal: document.getElementById('recordModal'),
+        modalTitle: document.getElementById('modalTitle'),
+        editId: document.getElementById('editId'),
+        awardTitle: document.getElementById('awardTitle'),
+        awardCategory: document.getElementById('awardCategory'),
+        remarks: document.getElementById('remarks'),
+        exportRemark: document.getElementById('exportRemark'),
+        imageGrid: document.getElementById('imagePreviewGrid'),
+        imageCount: document.getElementById('imageCount'),
+        filterCategory: document.getElementById('filterCategory'),
+        filterLevel: document.getElementById('filterLevel'),
+        searchInput: document.getElementById('searchInput'),
+        statTotal: document.getElementById('statTotal'),
+        statYear: document.getElementById('statYear'),
+        statTopLevel: document.getElementById('statTopLevel'),
+        statImages: document.getElementById('statImages'),
+        selectedCount: document.getElementById('selectedCount'),
+        undoToast: document.getElementById('undoToast'),
+        undoMsg: document.getElementById('undoMessage')
+    };
+
+    // 工具函数
+    function getSuggestedLevel(inst){
+        if(!inst) return null;
+        let n = inst.trim().replace(/\s+/g,' ').replace(/[\uFF01-\uFF5E]/g, c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0));
+        for(let [k,v] of Object.entries(INSTITUTION_LEVEL_MAP)) if(n===k || n.includes(k)) return v;
+        return null;
+    }
+    function initYearMonth(){
+        const y = new Date().getFullYear();
+        dom.awardYear.innerHTML = ''; dom.awardMonth.innerHTML = '';
+        for(let i=y+2; i>=y-10; i--) dom.awardYear.add(new Option(i+'年', i));
+        for(let m=1; m<=12; m++) dom.awardMonth.add(new Option(m+'月', m));
+    }
+    initYearMonth();
+    function getYearMonthDisplay(){ const y=dom.awardYear.value, m=dom.awardMonth.value; return (y&&m)?`${y}年${String(m).padStart(2,'0')}月`:''; }
+    function getYearMonthStorage(){ const y=dom.awardYear.value, m=dom.awardMonth.value; return (y&&m)?`${y}-${String(m).padStart(2,'0')}-01`:''; }
+    function setYearMonthFromStorage(d){
+        if(!d){ dom.awardYear.value=''; dom.awardMonth.value=''; return; }
+        const dt=new Date(d);
+        if(!isNaN(dt)&&dt.getFullYear()>1900){ dom.awardYear.value=dt.getFullYear(); dom.awardMonth.value=dt.getMonth()+1; return; }
+        const m=d.match(/^(\d{4})年(\d{1,2})月$/);
+        if(m){ dom.awardYear.value=m[1]; dom.awardMonth.value=parseInt(m[2]); return; }
+        dom.awardYear.value=''; dom.awardMonth.value='';
+    }
+    function getDisplayDate(r){ if(!r.date) return ''; const d=new Date(r.date); return !isNaN(d)&&d.getFullYear()>1900?`${d.getFullYear()}年${String(d.getMonth()+1).padStart(2,'0')}月`:r.date; }
+    function generateExportRemark(date, title, inst){ if(!date||!title) return ''; const d=getDisplayDate({date}); return d?`${d}，获得${inst||'未知机构'}颁发的“${title}”`:''; }
+    function parseDateToStorage(s){
+        if(!s) return '';
+        s=String(s).trim();
+        if(/^\d+$/.test(s)&&s.length<=7){ const n=parseInt(s); if(n>=1&&n<2958465) try{ const d=XLSX.SSF.parse_date_code(n); if(d) return `${d.y}-${String(d.m).padStart(2,'0')}-01`; }catch(e){} }
+        if(/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+        let m=s.match(/^(\d{4})年(\d{1,2})月$/); if(m) return `${m[1]}-${String(m[2]).padStart(2,'0')}-01`;
+        m=s.match(/^(\d{4})[-/](\d{1,2})/); if(m) return `${m[1]}-${String(m[2]).padStart(2,'0')}-01`;
+        const d=new Date(s); if(!isNaN(d)&&d.getFullYear()>1900) return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-01`;
+        return '';
+    }
+    function showToast(msg, type='info'){
+        const cont=document.getElementById('toastContainer'), toast=document.createElement('div');
+        toast.className='bg-white dark:bg-[#1e293b] rounded-2xl px-5 py-3 shadow-lg flex items-center gap-3 text-sm border';
+        const icon=type==='success'?'<i class="fas fa-check-circle text-[#10b981]"></i>':type==='error'?'<i class="fas fa-times-circle text-[#ef4444]"></i>':'<i class="fas fa-info-circle text-[#4f46e5]"></i>';
+        toast.innerHTML=`${icon}<span>${msg}</span><button onclick="this.parentElement.remove()" class="ml-auto text-[#94a3b8]"><i class="fas fa-times"></i></button>`;
+        cont.appendChild(toast); setTimeout(()=>toast.remove(),3000);
+    }
+    window.imgToBase64 = (file, max=1200)=>new Promise(r=>{ const reader=new FileReader(); reader.readAsDataURL(file); reader.onload=e=>{ const img=new Image(); img.src=e.target.result; img.onload=()=>{ const c=document.createElement('canvas'); let w=img.width, h=img.height; if(w>max){ h=h*max/w; w=max; } c.width=w; c.height=h; c.getContext('2d').drawImage(img,0,0,w,h); r(c.toDataURL('image/jpeg',0.9)); }; }; });
+    function base64ToBlob(b64, mime='image/jpeg'){ const bs=atob(b64.split(',')[1]), arr=new Uint8Array(bs.length); for(let i=0;i<bs.length;i++) arr[i]=bs.charCodeAt(i); return new Blob([arr],{type:mime}); }
+    const sanitize = s=> (s||'').replace(/[\\/:*?"<>|]/g,'').trim()||'未命名';
+    
+    // 主题
+    let theme=localStorage.getItem('theme')||'auto';
+    function applyTheme(m){
+        const isDark=m==='dark'||(m==='auto'&&window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', isDark);
+        document.getElementById('themeIconLight').classList.toggle('hidden', isDark);
+        document.getElementById('themeIconDark').classList.toggle('hidden', !isDark);
+    }
+    document.getElementById('themeToggle').onclick=()=>{ theme=theme==='light'?'dark':theme==='dark'?'auto':'light'; localStorage.setItem('theme',theme); applyTheme(theme); };
+    applyTheme(theme);
+
+    // API配置
+    const apiProviders = {
+        custom: '',
+        openai: 'https://api.openai.com/v1',
+        anthropic: 'https://api.anthropic.com/v1',
+        google: 'https://generativelanguage.googleapis.com/v1',
+        baidu: 'https://api.baidu.com/oauth/2.0',
+        ali: 'https://dashscope.aliyuncs.com/api/v1',
+        tencent: 'https://api.tencentcloud.com',
+        deepseek: 'https://api.deepseek.com/v1',
+        kimi: 'https://api.moonshot.cn/v1'
+    };
+    
+    function loadApiConfig() {
+        const config = localStorage.getItem('award_api_config');
+        if (config) {
+            const parsed = JSON.parse(config);
+            document.getElementById('apiProvider').value = parsed.provider || 'custom';
+            document.getElementById('apiBaseUrl').value = parsed.baseUrl || '';
+            document.getElementById('apiKey').value = parsed.apiKey || '';
+            document.getElementById('syncInterval').value = parsed.syncInterval || 'manual';
+        }
+    }
+    
+    function updateApiBaseUrl() {
+        const provider = document.getElementById('apiProvider').value;
+        if (apiProviders[provider]) {
+            document.getElementById('apiBaseUrl').value = apiProviders[provider];
+        }
+    }
+    
+    window.openApiConfigModal = () => {
+        loadApiConfig();
+        document.getElementById('apiConfigModal').classList.remove('hidden');
+        // 添加API提供商变更事件监听
+        document.getElementById('apiProvider').addEventListener('change', updateApiBaseUrl);
+    };
+    
+    window.closeApiConfigModal = () => {
+        document.getElementById('apiConfigModal').classList.add('hidden');
+        // 移除事件监听
+        document.getElementById('apiProvider').removeEventListener('change', updateApiBaseUrl);
+    };
+    
+    window.saveApiConfig = () => {
+        const config = {
+            provider: document.getElementById('apiProvider').value,
+            baseUrl: document.getElementById('apiBaseUrl').value,
+            apiKey: document.getElementById('apiKey').value,
+            syncInterval: document.getElementById('syncInterval').value
+        };
+        localStorage.setItem('award_api_config', JSON.stringify(config));
+        showToast('API配置保存成功', 'success');
+        window.closeApiConfigModal();
+    };
+    
+    document.getElementById('apiConfigBtn').onclick = window.openApiConfigModal;
+
+    // 批量导入功能
+    let batchImportFile = null;
+    let importData = [];
+    let fieldMapping = {};
+    
+    // 打开批量导入模态框
+    window.openBatchImportModal = () => {
+        document.getElementById('batchImportModal').classList.remove('hidden');
+        document.getElementById('selectedFileName').textContent = '';
+        document.getElementById('fieldMappingContainer').innerHTML = '';
+        document.getElementById('importProgressContainer').classList.add('hidden');
+        document.getElementById('importResultContainer').classList.add('hidden');
+        document.getElementById('startImportBtn').disabled = true;
+        batchImportFile = null;
+        importData = [];
+        fieldMapping = {};
+    };
+    
+    // 关闭批量导入模态框
+    window.closeBatchImportModal = () => {
+        document.getElementById('batchImportModal').classList.add('hidden');
+    };
+    
+    // 处理文件上传
+    window.handleBatchImportFile = (input) => {
+        const file = input.files[0];
+        if (!file) return;
+        
+        if (file.size > 10 * 1024 * 1024) {
+            showToast('文件大小超过10MB', 'error');
+            input.value = '';
+            return;
+        }
+        
+        batchImportFile = file;
+        document.getElementById('selectedFileName').textContent = file.name;
+        document.getElementById('startImportBtn').disabled = false;
+        
+        // 解析文件并生成字段映射
+        parseImportFile(file);
+    };
+    
+    // 解析导入文件
+    function parseImportFile(file) {
+        const fileName = file.name.toLowerCase();
+        const fileExtension = fileName.split('.').pop();
+        
+        // 检查文件MIME类型
+        const mimeType = file.type;
+        console.log('文件信息:', { fileName, fileExtension, mimeType });
+        
+        if (fileExtension === 'json' || mimeType === 'application/json') {
+            parseJsonFile(file);
+        } else if (fileExtension === 'csv' || mimeType === 'text/csv') {
+            parseCsvFile(file);
+        } else if (['xlsx', 'xls'].includes(fileExtension) || 
+                   ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 
+                    'application/vnd.ms-excel'].includes(mimeType)) {
+            parseExcelFile(file);
+        } else {
+            showToast('不支持的文件格式', 'error');
+        }
+    }
+    
+    // 解析JSON文件
+    function parseJsonFile(file) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            try {
+                const data = JSON.parse(e.target.result);
+                importData = Array.isArray(data) ? data : [data];
+                generateFieldMapping(importData[0]);
+            } catch (error) {
+                showToast('JSON文件解析失败', 'error');
+            }
+        };
+        reader.readAsText(file);
+    }
+    
+    // 解析CSV文件
+    function parseCsvFile(file) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            try {
+                const text = e.target.result;
+                const lines = text.split('\n').filter(line => line.trim());
+                const headers = lines[0].split(',').map(header => header.trim());
+                
+                importData = lines.slice(1).map(line => {
+                    const values = line.split(',');
+                    const row = {};
+                    headers.forEach((header, index) => {
+                        row[header] = values[index] ? values[index].trim() : '';
+                    });
+                    return row;
+                });
+                
+                generateFieldMapping(importData[0]);
+            } catch (error) {
+                showToast('CSV文件解析失败', 'error');
+            }
+        };
+        reader.readAsText(file);
+    }
+    
+    // 解析Excel文件
+    function parseExcelFile(file) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            try {
+                const data = new Uint8Array(e.target.result);
+                // 尝试不同的读取选项
+                const workbook = XLSX.read(data, { 
+                    type: 'array',
+                    cellDates: true,
+                    cellNF: false,
+                    cellText: false
+                });
+                
+                if (!workbook || !workbook.SheetNames || workbook.SheetNames.length === 0) {
+                    showToast('Excel文件中没有工作表', 'error');
+                    return;
+                }
+                
+                const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+                if (!worksheet) {
+                    showToast('无法读取Excel工作表', 'error');
+                    return;
+                }
+                
+                const jsonData = XLSX.utils.sheet_to_json(worksheet);
+                
+                if (!Array.isArray(jsonData) || jsonData.length === 0) {
+                    showToast('Excel文件中没有数据', 'error');
+                    return;
+                }
+                
+                importData = jsonData;
+                generateFieldMapping(importData[0]);
+                showToast(`成功解析Excel文件，找到 ${importData.length} 条记录`, 'success');
+            } catch (error) {
+                console.error('Excel解析错误:', error);
+                showToast(`Excel文件解析失败: ${error.message}`, 'error');
+            }
+        };
+        
+        reader.onerror = (error) => {
+            console.error('文件读取错误:', error);
+            showToast('文件读取失败', 'error');
+        };
+        
+        reader.readAsArrayBuffer(file);
+    }
+    
+    // 生成字段映射
+    function generateFieldMapping(sampleData) {
+        if (!sampleData) return;
+        
+        const systemFields = ['获奖日期', '奖项名称', '奖项分类', '颁发机构', '奖项级别', '备注'];
+        const fileFields = Object.keys(sampleData);
+        
+        const mappingContainer = document.getElementById('fieldMappingContainer');
+        mappingContainer.innerHTML = '';
+        
+        systemFields.forEach(systemField => {
+            const mappingRow = document.createElement('div');
+            mappingRow.className = 'flex items-center gap-3';
+            
+            const label = document.createElement('div');
+            label.className = 'w-24 text-sm';
+            label.textContent = systemField;
+            
+            const select = document.createElement('select');
+            select.className = 'input flex-1 px-4 py-2';
+            select.name = systemField;
+            
+            // 添加空选项
+            const emptyOption = document.createElement('option');
+            emptyOption.value = '';
+            emptyOption.textContent = '请选择';
+            select.appendChild(emptyOption);
+            
+            // 添加文件字段选项
+            fileFields.forEach(fileField => {
+                const option = document.createElement('option');
+                option.value = fileField;
+                option.textContent = fileField;
+                
+                // 自动映射相似字段
+                if (fileField.includes(systemField) || systemField.includes(fileField)) {
+                    option.selected = true;
+                    fieldMapping[systemField] = fileField;
+                }
+                
+                select.appendChild(option);
+            });
+            
+            // 监听选择变化
+            select.addEventListener('change', (e) => {
+                fieldMapping[systemField] = e.target.value;
+            });
+            
+            mappingRow.appendChild(label);
+            mappingRow.appendChild(select);
+            mappingContainer.appendChild(mappingRow);
+        });
+    }
+    
+    // 开始导入
+    document.getElementById('startImportBtn').onclick = async () => {
+        if (!batchImportFile || importData.length === 0) {
+            showToast('请先选择文件', 'warning');
+            return;
+        }
+        
+        // 显示进度条
+        const progressContainer = document.getElementById('importProgressContainer');
+        const progressBar = document.getElementById('importProgressBar');
+        const progressText = document.getElementById('importProgressText');
+        progressContainer.classList.remove('hidden');
+        
+        // 初始化导入结果
+        let successCount = 0;
+        let skippedCount = 0;
+        let errorCount = 0;
+        const errorList = [];
+        
+        // 导入模式
+        const importMode = document.getElementById('importMode').value;
+        if (importMode === 'replace') {
+            records = [];
+        }
+        
+        // 导入数据
+        const total = importData.length;
+        for (let i = 0; i < total; i++) {
+            const item = importData[i];
+            
+            // 更新进度
+            const progress = Math.round((i + 1) / total * 100);
+            progressBar.style.width = `${progress}%`;
+            progressText.textContent = `${progress}%`;
+            
+            // 映射字段
+            const mappedItem = {};
+            for (const [systemField, fileField] of Object.entries(fieldMapping)) {
+                if (fileField) {
+                    mappedItem[systemField] = item[fileField] || '';
+                }
+            }
+            
+            // 验证数据
+            const validation = validateImportItem(mappedItem);
+            if (!validation.valid) {
+                errorCount++;
+                errorList.push(`第 ${i + 1} 行: ${validation.error}`);
+                continue;
+            }
+            
+            // 检查重复
+            if (isDuplicate(mappedItem)) {
+                skippedCount++;
+                continue;
+            }
+            
+            // 创建记录
+            try {
+                const date = parseDateToStorage(mappedItem['获奖日期']);
+                const record = {
+                    id: Date.now().toString() + Math.random().toString(36).substr(2, 9),
+                    date,
+                    title: mappedItem['奖项名称'],
+                    category: mappedItem['奖项分类'] || categories[0],
+                    institution: mappedItem['颁发机构'],
+                    level: mappedItem['奖项级别'] || '校级',
+                    remarks: mappedItem['备注'] || '',
+                    exportRemark: generateExportRemark(date, mappedItem['奖项名称'], mappedItem['颁发机构']),
+                    images: []
+                };
+                
+                records.push(record);
+                successCount++;
+            } catch (error) {
+                errorCount++;
+                errorList.push(`第 ${i + 1} 行: 导入失败 - ${error.message}`);
+            }
+            
+            // 模拟延迟，避免UI阻塞
+            await new Promise(resolve => setTimeout(resolve, 10));
+        }
+        
+        // 保存记录
+        saveRecords();
+        refreshAll();
+        
+        // 显示导入结果
+        document.getElementById('importSuccessCount').textContent = successCount;
+        document.getElementById('importSkippedCount').textContent = skippedCount;
+        document.getElementById('importErrorCount').textContent = errorCount;
+        
+        const errorListElement = document.getElementById('importErrorList');
+        if (errorList.length > 0) {
+            errorListElement.innerHTML = '<ul class="list-disc pl-5 space-y-1">' + errorList.map(error => `<li>${error}</li>`).join('') + '</ul>';
+        } else {
+            errorListElement.textContent = '无错误';
+        }
+        
+        document.getElementById('importResultContainer').classList.remove('hidden');
+        showToast(`导入完成：成功 ${successCount} 条，跳过 ${skippedCount} 条，错误 ${errorCount} 条`, successCount > 0 ? 'success' : 'error');
+    };
+    
+    // 验证导入项
+    function validateImportItem(item) {
+        if (!item['奖项名称']) {
+            return { valid: false, error: '缺少奖项名称' };
+        }
+        if (!item['颁发机构']) {
+            return { valid: false, error: '缺少颁发机构' };
+        }
+        if (!item['获奖日期']) {
+            return { valid: false, error: '缺少获奖日期' };
+        }
+        return { valid: true };
+    }
+    
+    // 检查重复记录
+    function isDuplicate(item) {
+        return records.some(record => {
+            return record.title === item['奖项名称'] && 
+                   record.institution === item['颁发机构'] && 
+                   parseDateToStorage(record.date) === parseDateToStorage(item['获奖日期']);
+        });
+    }
+    
+    // 为批量导入按钮添加点击事件
+    document.getElementById('batchImportBtn').onclick = window.openBatchImportModal;
+
+    // 数据
+    function loadRecords(){ const s=localStorage.getItem('award_records_ym_v1'); records=s?JSON.parse(s):[]; records=records.map(r=>({...r, images:r.images||[], exportRemark:r.exportRemark||generateExportRemark(r.date,r.title,r.institution)})); }
+    function saveRecords(){ localStorage.setItem('award_records_ym_v1', JSON.stringify(records)); }
+    function loadCategories(){ const s=localStorage.getItem('award_categories'); categories=s?JSON.parse(s):[...DEFAULT_CATEGORIES]; }
+    function saveCategories(){ localStorage.setItem('award_categories', JSON.stringify(categories)); updateCatSelects(); }
+    function updateCatSelects(){
+        const opts=categories.map(c=>`<option value="${c}">${c}</option>`).join('');
+        dom.awardCategory.innerHTML=opts;
+        dom.filterCategory.innerHTML=`<option value="">全部分类</option>`+opts;
+        document.getElementById('batchCategorySelect').innerHTML=`<option value="">批量修改分类</option>`+opts;
+    }
+    function applyFilters(){
+        const kw=dom.searchInput.value.toLowerCase(), cat=dom.filterCategory.value, lvl=dom.filterLevel.value;
+        let res=records.filter(r=> (!cat||r.category===cat) && (!lvl||r.level===lvl) && (!kw||`${r.title} ${r.institution} ${r.remarks}`.toLowerCase().includes(kw)));
+        res.sort((a,b)=> sortAsc?new Date(a.date)-new Date(b.date):new Date(b.date)-new Date(a.date));
+        filteredRecords=res;
+    }
+    function updateStats(){
+        dom.statTotal.textContent=records.length;
+        const y=new Date().getFullYear();
+        dom.statYear.textContent=records.filter(r=>r.date&&new Date(r.date).getFullYear()===y).length;
+        dom.statImages.textContent=records.reduce((s,r)=>s+(r.images?.length||0),0);
+        let top='无', max=0; records.forEach(r=>{ const rk=levelRank[r.level]||0; if(rk>max){max=rk; top=r.level;} });
+        dom.statTopLevel.textContent=top;
+        updateCharts();
+    }
+    function updateCharts(){
+        const levelCnt={ '学院级':0,'校级':0,'省部级(市级)':0,'国家级':0 };
+        const monthMap=new Map();
+        records.forEach(r=>{
+            if(levelCnt.hasOwnProperty(r.level)) levelCnt[r.level]++;
+            if(r.date){ const d=new Date(r.date); if(!isNaN(d)&&d.getFullYear()>1900) monthMap.set(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`,(monthMap.get(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`)||0)+1); }
+        });
+        const ctx1=document.getElementById('levelChart').getContext('2d');
+        if(levelChartInstance) levelChartInstance.destroy();
+        levelChartInstance=new Chart(ctx1,{type:'doughnut',data:{labels:Object.keys(levelCnt),datasets:[{data:Object.values(levelCnt),backgroundColor:['#94a3b8','#60a5fa','#8b5cf6','#f59e0b']}]}});
+        const months=Array.from(monthMap.keys()).sort();
+        const counts=months.map(m=>monthMap.get(m));
+        const ctx2=document.getElementById('trendChart').getContext('2d');
+        if(trendChartInstance) trendChartInstance.destroy();
+        trendChartInstance=new Chart(ctx2,{type:'line',data:{labels:months,datasets:[{label:'获奖数量',data:counts,borderColor:'#4f46e5',tension:0.2}]}});
+    }
+    function renderCards(){
+        if(!filteredRecords.length){ dom.container.innerHTML=''; dom.empty.innerHTML='<div class="py-16 text-gray-400">暂无记录，点击“添加”或“导入”开始</div>'; return; }
+        dom.empty.innerHTML='';
+        let html='';
+        filteredRecords.forEach(r=>{
+            const img=r.images?.[0], d=getDisplayDate(r);
+            html+=`<div class="card bg-white dark:bg-[#1e293b] p-5"><div class="flex items-start gap-3"><input type="checkbox" class="record-checkbox accent-[#4f46e5] mt-1" data-id="${r.id}" ${selectedIds.has(r.id)?'checked':''}><div class="flex-1"><div class="flex flex-wrap gap-2 mb-2"><span class="bg-[#e0e7ff] dark:bg-[#312e81] text-[#4f46e5] px-2 py-0.5 rounded text-xs">${r.level}</span><span class="bg-gray-100 dark:bg-gray-700 px-2 py-0.5 rounded text-xs">${r.category}</span></div><h3 class="font-bold text-lg">${r.title}</h3><p class="text-sm text-[#64748b]">${d} · ${r.institution||''}</p><div class="flex gap-3 mt-2"><button data-action="edit" data-id="${r.id}" class="text-[#4f46e5] text-xs hover:underline"><i class="far fa-edit"></i>编辑</button><button data-action="delete" data-id="${r.id}" class="text-[#ef4444] text-xs hover:underline"><i class="far fa-trash-alt"></i>删除</button></div></div>${img?`<img src="${img}" class="w-16 h-16 object-cover rounded-xl">`:''}</div></div>`;
+        });
+        dom.container.innerHTML=html;
+        document.querySelectorAll('.record-checkbox').forEach(cb=>cb.addEventListener('change', e=>{ const id=e.target.dataset.id; e.target.checked?selectedIds.add(id):selectedIds.delete(id); updateBatchBar(); }));
+    }
+    dom.container.addEventListener('click', e=>{ const btn=e.target.closest('[data-action]'); if(!btn) return; const id=btn.dataset.id; if(btn.dataset.action==='edit') window.openRecordModal(id); else if(btn.dataset.action==='delete') window.deleteRecord(id); });
+    function updateBatchBar(){
+        const cnt=selectedIds.size;
+        dom.selectedCount.textContent=cnt;
+        dom.batchBar.classList.toggle('hidden', cnt===0);
+        dom.selectAllChk.checked = filteredRecords.length>0 && filteredRecords.every(r=>selectedIds.has(r.id));
+    }
+    window.clearSelection=()=>{ selectedIds.clear(); document.querySelectorAll('.record-checkbox').forEach(cb=>cb.checked=false); updateBatchBar(); };
+    dom.selectAllChk.onchange=()=>{ filteredRecords.forEach(r=>{ if(dom.selectAllChk.checked) selectedIds.add(r.id); else selectedIds.delete(r.id); }); document.querySelectorAll('.record-checkbox').forEach(cb=>cb.checked=dom.selectAllChk.checked); updateBatchBar(); };
+    function refreshAll(){ applyFilters(); updateStats(); renderCards(); updateBatchBar(); }
+
+    // 图片
+    window.handleMultipleImagePreview=function(input){
+        const files=Array.from(input.files); if(currentImages.length+files.length>5){ showToast('最多5张','warning'); input.value=''; return; }
+        files.forEach(async f=>{ if(f.size>10*1024*1024){ showToast(`${f.name} 超10MB`,'error'); return; } currentImages.push(await window.imgToBase64(f,1200)); renderImageGrid(); });
+        input.value='';
+    };
+    function renderImageGrid(){ dom.imageGrid.innerHTML=currentImages.map((img,i)=>`<div class="relative"><img src="${img}" class="w-full h-20 object-cover rounded-xl"><button onclick="window.removeImage(${i})" class="absolute -top-2 -right-2 bg-white rounded-full p-1 text-red-500"><i class="fas fa-times"></i></button></div>`).join(''); dom.imageCount.textContent=currentImages.length; }
+    window.removeImage=(i)=>{ currentImages.splice(i,1); renderImageGrid(); };
+    window.clearAllImages=()=>{ currentImages=[]; renderImageGrid(); };
+    function resetImageUpload(){ currentImages=[]; renderImageGrid(); }
+
+    // 编辑弹窗（强制回显）
+    window.closeRecordModal=()=>{ dom.modal.classList.add('hidden'); resetImageUpload(); };
+    window.openRecordModal=(editIdOrData=null)=>{
+        resetImageUpload(); 
+        setYearMonthFromStorage(''); 
+        dom.modal.classList.remove('hidden');
+        [dom.awardTitle, dom.institution, dom.remarks].forEach(f=>{ if(f) f.readOnly = false; });
+        if(dom.awardCategory) dom.awardCategory.disabled = false;
+        if(dom.awardLevel) dom.awardLevel.disabled = false;
+
+        if(typeof editIdOrData === 'string'){
+            dom.modalTitle.textContent='编辑获奖记录';
+            const r = records.find(r=>r.id===editIdOrData);
+            if(r){
+                dom.editId.value = r.id;
+                setYearMonthFromStorage(r.date);
+                dom.awardTitle.value = r.title || '';
+                dom.awardCategory.value = r.category || categories[0];
+                dom.institution.value = r.institution || '';
+                dom.awardLevel.value = r.level || '校级';
+                dom.remarks.value = r.remarks || '';
+                dom.exportRemark.value = r.exportRemark || generateExportRemark(r.date, r.title, r.institution);
+                currentImages = [...(r.images||[])];
+                renderImageGrid();
+            }
+        } else if(editIdOrData && typeof editIdOrData === 'object'){
+            dom.modalTitle.textContent='导入数据编辑';
+            dom.editId.value = '';
+            const d = editIdOrData;
+            if(d.date) setYearMonthFromStorage(d.date);
+            dom.awardTitle.value = d.title || '';
+            dom.awardCategory.value = categories.includes(d.category) ? d.category : categories[0];
+            dom.institution.value = d.institution || '';
+            dom.awardLevel.value = d.level || '校级';
+            dom.remarks.value = d.remarks || '';
+            dom.exportRemark.value = generateExportRemark(d.date, d.title, d.institution);
+            currentImages = [];
+            renderImageGrid();
+        } else {
+            dom.modalTitle.textContent='添加获奖记录';
+            dom.editId.value = '';
+            dom.awardTitle.value = '';
+            dom.institution.value = '';
+            dom.remarks.value = '';
+            dom.exportRemark.value = '';
+            dom.awardLevel.value = '校级';
+            if(categories.length) dom.awardCategory.value = categories[0];
+        }
+    };
+    document.getElementById('recordForm').onsubmit=()=>{
+        const id=dom.editId.value||Date.now().toString(), date=getYearMonthStorage(), title=dom.awardTitle.value, inst=dom.institution.value;
+        if(!inst || !dom.awardCategory.value) { showToast('请填写必填项','warning'); return; }
+        let level=dom.awardLevel.value; const sug=getSuggestedLevel(inst); if(sug) level=sug;
+        const rec={ id, date, title, category:dom.awardCategory.value, institution:inst, level, remarks:dom.remarks.value, exportRemark:generateExportRemark(date,title,inst), images:[...currentImages] };
+        if(dom.editId.value){ const idx=records.findIndex(r=>r.id===id); if(idx!==-1) records[idx]=rec; else records.push(rec); }
+        else records.push(rec);
+        saveRecords(); refreshAll(); window.closeRecordModal(); showToast('保存成功','success');
+    };
+
+    window.deleteRecord=(id)=>{ if(confirm('确定删除？')){ const rec=records.find(r=>r.id===id); if(rec){ records=records.filter(r=>r.id!==id); saveRecords(); refreshAll(); showUndoToast(rec); } } };
+    function showUndoToast(rec){ dom.undoMsg.textContent='已删除 1 条记录'; dom.undoToast.classList.remove('hidden'); pendingDelete=rec; if(undoTimeout) clearTimeout(undoTimeout); undoTimeout=setTimeout(()=>{ if(pendingDelete){ saveRecords(); refreshAll(); } window.hideUndoToast(); },5000); document.getElementById('undoBtn').onclick=()=>{ if(pendingDelete){ records.push(pendingDelete); saveRecords(); refreshAll(); showToast('撤销成功','success'); } window.hideUndoToast(); }; }
+    window.hideUndoToast=()=>{ dom.undoToast.classList.add('hidden'); pendingDelete=null; clearTimeout(undoTimeout); };
+
+    // 导出
+    function exportExcelOnly(){
+        const sorted=[...records].sort((a,b)=>new Date(b.date)-new Date(a.date));
+        let html=`<html><head><meta charset="UTF-8"></head><body><table border="1"><thead><tr><th colspan="6">获奖信息统计</th></tr><tr><th>获奖日期</th><th>奖项名称</th><th>分类</th><th>颁发机构</th><th>级别</th><th>备注</th></tr></thead><tbody>`;
+        for(const r of sorted) html+=`<tr><td>${getDisplayDate(r)}</td><td>${r.title}</td><td>${r.category}</td><td>${r.institution}</td><td>${r.level}</td><td>${r.remarks||''}</td></tr>`;
+        html+=`</tbody></table></body></html>`; saveAs(new Blob([html],{type:'application/vnd.ms-excel'}), `获奖记录_${new Date().toISOString().slice(0,10)}.xls`); showToast('导出Excel成功','success');
+    }
+    async function exportZipWithImages(){
+        const zip=new JSZip(), imgFolder=zip.folder("获奖图片");
+        const sorted=[...records].sort((a,b)=>new Date(b.date)-new Date(a.date));
+        let html=`<html><head><meta charset="UTF-8"></head><body><table border="1"><thead><tr><th colspan="6">获奖信息统计</th></tr><tr><th>获奖日期</th><th>奖项名称</th><th>分类</th><th>颁发机构</th><th>级别</th><th>备注</th></tr></thead><tbody>`;
+        for(const r of sorted){
+            const d=getDisplayDate(r);
+            if(r.images?.length){
+                const base=`${sanitize(r.title)}_${sanitize(r.institution)}`;
+                for(let i=0;i<r.images.length;i++){
+                    if(!r.images[i]?.startsWith('data:image')) continue;
+                    const fn=r.images.length>1?`${base}_${i+1}.jpg`:`${base}.jpg`;
+                    imgFolder.file(fn, base64ToBlob(r.images[i]));
+                }
+            }
+            html+=`<tr><td>${d}</td><td>${r.title}</td><td>${r.category}</td><td>${r.institution}</td><td>${r.level}</td><td>${r.remarks||''}</td></tr>`;
+        }
+        html+=`</tbody></table></body></html>`; zip.file("获奖记录.xls", html);
+        saveAs(await zip.generateAsync({type:"blob"}), `获奖记录包_${new Date().toISOString().slice(0,10)}.zip`); showToast('导出ZIP成功','success');
+    }
+    function downloadTemplate(){
+        const wsData=[['获奖日期(YYYY年MM月)','奖项名称','奖项分类','颁发机构','奖项级别','备注'],['2025年03月','示例奖项','技能竞赛','示例机构','国家级','示例备注']];
+        const ws=XLSX.utils.aoa_to_sheet(wsData); const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'模板'); XLSX.writeFile(wb,'获奖记录空白模板.xlsx'); showToast('模板下载成功','success');
+    }
+
+
+
+    // 分类管理
+    function renderCategoryList(){ document.getElementById('categoryList').innerHTML=categories.map(c=>`<li class="flex justify-between p-3 bg-gray-50 dark:bg-gray-700/50 rounded-xl"><span>${c}</span><div><button onclick="window.editCategoryName('${c}')" class="text-blue-500 p-1"><i class="fas fa-pen"></i></button><button onclick="window.deleteCategory('${c}')" class="text-red-500 p-1"><i class="fas fa-trash-alt"></i></button></div></li>`).join(''); }
+    window.editCategoryName=(old)=>{ const n=prompt('编辑分类',old); if(n&&n.trim()&&n!==old&&!categories.includes(n.trim())){ const i=categories.indexOf(old); if(i!==-1){ categories[i]=n.trim(); records.forEach(r=>{ if(r.category===old) r.category=n.trim(); }); saveCategories(); saveRecords(); refreshAll(); renderCategoryList(); } } };
+    window.deleteCategory=(cat)=>{ if(records.some(r=>r.category===cat)) showToast('分类使用中','warning'); else if(categories.length<=1) showToast('至少保留一个','warning'); else if(confirm(`删除“${cat}”？`)){ categories=categories.filter(c=>c!==cat); saveCategories(); renderCategoryList(); } };
+    window.closeCategoryModal=()=> document.getElementById('categoryModal').classList.add('hidden');
+
+    // 事件绑定
+    document.getElementById('downloadTemplateBtn').onclick=downloadTemplate;
+    document.getElementById('exportExcelBtn').onclick=exportExcelOnly;
+    document.getElementById('exportZipBtn').onclick=exportZipWithImages;
+    document.getElementById('batchDeleteBtn').onclick=()=>{ if(selectedIds.size && confirm('批量删除？')){ records=records.filter(r=>!selectedIds.has(r.id)); saveRecords(); clearSelection(); refreshAll(); } };
+    document.getElementById('batchCategorySelect').onchange=e=>{ const v=e.target.value; if(v){ records.forEach(r=>{ if(selectedIds.has(r.id)) r.category=v; }); saveRecords(); refreshAll(); e.target.value=''; } };
+    document.getElementById('batchLevelSelect').onchange=e=>{ const v=e.target.value; if(v){ records.forEach(r=>{ if(selectedIds.has(r.id)) r.level=v; }); saveRecords(); refreshAll(); e.target.value=''; } };
+    document.getElementById('manageCategoryBtn').onclick=()=>{ renderCategoryList(); document.getElementById('categoryModal').classList.remove('hidden'); };
+    document.getElementById('addCategoryBtn').onclick=()=>{ const v=document.getElementById('newCategoryInput').value.trim(); if(v&&!categories.includes(v)){ categories.push(v); saveCategories(); renderCategoryList(); document.getElementById('newCategoryInput').value=''; } };
+    document.getElementById('resetCategoriesBtn').onclick=()=>{ if(confirm('重置默认？')){ categories=[...DEFAULT_CATEGORIES]; saveCategories(); renderCategoryList(); } };
+    document.getElementById('addRecordBtn').onclick=()=>window.openRecordModal();
+    document.getElementById('sortOrderBtn').onclick=()=>{ sortAsc=!sortAsc; refreshAll(); };
+    document.getElementById('clearFiltersBtn').onclick=()=>{ dom.searchInput.value=''; dom.filterCategory.value=''; dom.filterLevel.value=''; refreshAll(); };
+    if(dom.institution) dom.institution.oninput=e=>{ const s=getSuggestedLevel(e.target.value); if(s) dom.awardLevel.value=s; };
+    dom.searchInput.addEventListener('keypress', e=>{ if(e.key==='Enter') refreshAll(); });
+    document.getElementById('closeWelcomeBtn').onclick=()=> document.getElementById('welcomeModal').classList.add('hidden');
+
+    // 启动
+    loadCategories(); loadRecords(); updateCatSelects(); refreshAll();
+})();
+</script>
+</body>
+</html>
